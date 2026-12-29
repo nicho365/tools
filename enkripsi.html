@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Enkripsi Password</title>
+<style>
+body{font-family:sans-serif;max-width:480px;margin:24px auto;padding:0 16px}
+textarea,input{width:100%;box-sizing:border-box;margin:6px 0;padding:8px}
+button{padding:10px;width:100%;margin-top:6px;cursor:pointer}
+</style>
+</head>
+<body>
+<h3>Enkripsi</h3>
+<input id="pass" type="password" placeholder="Master password">
+<textarea id="input" rows="4" placeholder="Teks yang mau dienkripsi"></textarea>
+<button onclick="enc()">Enkripsi</button>
+
+<h3>Hasil / Dekripsi</h3>
+<textarea id="output" rows="5" placeholder="Hasil enkripsi, atau tempel hasil enkripsi untuk dibuka"></textarea>
+<button onclick="dec()">Dekripsi</button>
+
+<script>
+const te = new TextEncoder(), td = new TextDecoder();
+const toB64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function deriveKey(pass, salt) {
+  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    {name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256"},
+    base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]
+  );
+}
+
+async function enc() {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass.value, salt);
+  const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, te.encode(input.value));
+  output.value = toB64(salt) + ":" + toB64(iv) + ":" + toB64(ct);
+}
+
+async function dec() {
+  try {
+    const [s, i, c] = output.value.trim().split(":");
+    const key = await deriveKey(pass.value, fromB64(s));
+    const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: fromB64(i)}, key, fromB64(c));
+    output.value = td.decode(pt);
+  } catch (e) {
+    alert("Gagal: master password salah atau data rusak.");
+  }
+}
+</script>
+</body>
+</html>
